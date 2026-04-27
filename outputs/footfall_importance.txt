@@ -1,0 +1,5 @@
+Regression Footfall Importance
+Footfall_per_Day importance: 0.10035432
+
+Classification Footfall Importance
+Footfall_per_Day importance: 0.33636710

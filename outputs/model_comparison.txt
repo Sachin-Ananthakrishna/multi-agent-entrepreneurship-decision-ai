@@ -1,0 +1,23 @@
+Regression Model Comparison
+RandomForestRegressor:
+  MAE: 0.0271
+  RMSE: 0.1461
+  R2: 0.9970
+HistGradientBoostingRegressor:
+  MAE: 0.0505
+  RMSE: 0.2215
+  R2: 0.9932
+Selected best regression model: RandomForestRegressor
+
+Classification Model Comparison
+RandomForestClassifier:
+  Accuracy: 0.9310
+  Precision: 0.9187
+  Recall: 0.9456
+  F1: 0.9320
+HistGradientBoostingClassifier:
+  Accuracy: 0.9345
+  Precision: 0.9248
+  Recall: 0.9459
+  F1: 0.9352
+Selected best classification model: HistGradientBoostingClassifier

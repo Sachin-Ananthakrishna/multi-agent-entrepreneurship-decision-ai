@@ -1,0 +1,7 @@
+Expected Footfall split audit
+Trees total: 800
+Trees splitting on Expected Footfall: 800
+Expected Footfall split count: 2468
+Threshold min: 50.5000
+Threshold median: 93.5000
+Threshold max: 162.5000

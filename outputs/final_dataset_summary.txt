@@ -1,0 +1,102 @@
+Final Business Dataset Summary
+========================================
+Rows: 36936
+Columns: 8
+
+Missing Values
+----------------------------------------
+Capacity: 0
+Avg_Spend: 0
+Footfall_per_Day: 0
+Competition: 0
+Monthly_Revenue_L: 0
+Success: 0
+Location: 0
+Cuisine: 0
+
+Numeric Feature Distribution
+----------------------------------------
+           Capacity     Avg_Spend  Footfall_per_Day  Monthly_Revenue_L
+count  36936.000000  36936.000000      36936.000000       36936.000000
+mean      33.344623    146.762550         51.101149           3.734748
+std       18.710183     94.378603         17.815199           2.755143
+min       20.000000     10.000000         10.000000           0.129200
+25%       21.000000     71.192500         48.160000           1.709600
+50%       26.000000    150.000000         52.170000           3.033900
+75%       34.000000    200.000000         54.580000           4.695400
+max      199.000000   1011.720000        300.000000          42.886900
+
+Categorical Distribution
+----------------------------------------
+Competition:
+Competition
+High      18948
+Low        9727
+Medium     8261
+
+Success:
+Success
+1    18468
+0    18468
+
+Top Locations (20):
+Location
+urban         2821
+suburban      2785
+rural         2762
+Kolkata       1043
+Hyderabad      844
+Ncr            843
+Lucknow        839
+Mumbai         733
+Jaipur         706
+Chennai        701
+Pune           681
+Chandigarh     679
+Kanpur         652
+Indore         630
+Ludhiana       616
+Surat          613
+Vadodara       582
+Nagpur         567
+Ahmedabad      556
+Dehradun       530
+
+Top Cuisines (20):
+Cuisine
+General                           4510
+Fast Food                         4372
+North Indian                      3970
+North Indian Biryani              2353
+Bakery                            1684
+French                            1433
+American                          1420
+Italian                           1415
+North Indian Fast Food            1414
+Mexican                           1395
+Indian                            1369
+Japanese                          1344
+Fast Food Street Food             1179
+Street Food                       1173
+Biryani                            735
+South Indian                       730
+North Indian Street Food           593
+Fast Food Bakery                   587
+South Indian North Indian          585
+North Indian Fast Food Biryani     493
+
+Sample Rows
+----------------------------------------
+ Capacity  Avg_Spend  Footfall_per_Day Competition  Monthly_Revenue_L  Success  Location       Cuisine
+       55     273.36            113.74         Low             9.3279        1     Kochi       Biryani
+       32     349.87             94.18         Low             9.8850        1    Mumbai      Desserts
+       62     356.28            161.40         Low            17.2510        1 Ahmedabad         Shake
+       39     211.57             92.80         Low             5.8901        1 Hyderabad       Chinese
+       73     241.78            126.41         Low             9.1694        1 Bangalore       Seafood
+       75     219.35            130.34      Medium             8.5770        1    Mumbai     Beverages
+       69     117.13            109.20         Low             3.8373        1 Bangalore Maharashtrian
+       43     288.60            121.07         Low            10.4820        1 Hyderabad       Chinese
+       20     163.86             25.25         Low             1.2411        0 Ahmedabad       Biryani
+       29     254.09             74.11         Low             5.6492        1   Chennai       Chinese
+      151     177.49            231.58      Medium            12.3308        1 Bangalore     Beverages
+       78     177.49            231.58         Low            12.3308        1   Chennai        Juices
