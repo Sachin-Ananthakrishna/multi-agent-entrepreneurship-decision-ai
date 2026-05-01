@@ -31,6 +31,8 @@ from src.data_preprocessing import (
     map_location_to_category,
 )
 from src.evaluate import evaluate_classification, evaluate_regression
+from src.financial_agent import FinancialAgent
+from src.risk_agent import RiskAgent
 from src.simulation_agent import MonteCarloSimulator
 from src.utils import load_model_artifact
 
@@ -662,6 +664,317 @@ def render_simulation_detail_section(
     )
 
 
+def render_financial_analysis_section(
+    *,
+    user_inputs_df: pd.DataFrame,
+    predicted_revenue_in_inr: float,
+    investment: float,
+) -> None:
+    st.title("Financial Analysis")
+    st.caption("Cost structure, ROI, and payback derived from prediction and simulation outputs.")
+
+    st.subheader("1) Inputs Used")
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    expected_profit = float(sim_result["expected_profit"])
+
+    input_cols = st.columns(3)
+    with input_cols[0]:
+        render_metric_card("Predicted Revenue", f"₹{predicted_revenue_in_inr:,.0f}")
+    with input_cols[1]:
+        render_metric_card("Expected Profit", f"₹{expected_profit:,.0f}")
+    with input_cols[2]:
+        render_metric_card("Investment", f"₹{investment:,.0f}")
+
+    st.subheader("2) Cost Structure")
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=investment,
+    )
+
+    cost_cols = st.columns(3)
+    with cost_cols[0]:
+        render_metric_card("Total Cost", f"₹{financial_result['total_cost']:,.0f}")
+    with cost_cols[1]:
+        render_metric_card("Fixed Cost (40%)", f"₹{financial_result['fixed_cost']:,.0f}")
+    with cost_cols[2]:
+        render_metric_card("Variable Cost (60%)", f"₹{financial_result['variable_cost']:,.0f}")
+
+    st.subheader("How Cost is Derived")
+    total_cost = float(financial_result["total_cost"])
+    fixed_cost = float(financial_result["fixed_cost"])
+    variable_cost = float(financial_result["variable_cost"])
+    st.markdown(
+        "\n".join(
+            [
+                f"Revenue = ₹{predicted_revenue_in_inr:,.0f}",
+                f"Expected Profit = ₹{expected_profit:,.0f}",
+                (
+                    f"Total Cost = ₹{predicted_revenue_in_inr:,.0f} - "
+                    f"₹{expected_profit:,.0f} = ₹{total_cost:,.0f}"
+                ),
+                f"Fixed Cost = 40% × Total Cost = ₹{fixed_cost:,.0f}",
+                f"Variable Cost = 60% × Total Cost = ₹{variable_cost:,.0f}",
+            ]
+        )
+    )
+
+    st.subheader("3) Formulas")
+    st.latex(r"Profit = Revenue - TotalCost")
+    st.latex(r"TotalCost = FixedCost + VariableCost")
+    st.latex(r"ROI = \frac{Profit}{Investment} \times 100")
+    st.latex(r"Payback = \frac{Investment}{Annual\ Profit}")
+
+    st.subheader("ROI + Payback Breakdown")
+    annual_profit = expected_profit * 12.0
+    roi_value = float(financial_result["roi"])
+    payback = float(financial_result["payback_period"])
+    payback_step = f"{payback:.2f} years" if np.isfinite(payback) else "N/A"
+    st.markdown(
+        "\n".join(
+            [
+                (
+                    f"Annual Profit = ₹{expected_profit:,.0f} × 12 = "
+                    f"₹{annual_profit:,.0f}"
+                ),
+                (
+                    f"ROI = (₹{expected_profit:,.0f} / "
+                    f"₹{investment:,.0f}) × 100 = {roi_value:.2f}%"
+                ),
+                (
+                    f"Payback = ₹{investment:,.0f} / ₹{annual_profit:,.0f} = "
+                    f"{payback_step}"
+                ),
+                (
+                    "ROI is calculated based on monthly profit, while Payback Period "
+                    "is calculated using annual profit. Hence both values are consistent."
+                ),
+            ]
+        )
+    )
+
+    st.subheader("4) Results")
+    payback_text = f"{payback:.2f} years" if np.isfinite(payback) else "N/A"
+
+    result_cols = st.columns(2)
+    with result_cols[0]:
+        render_metric_card("ROI", f"{roi_value:.2f}%")
+        render_metric_card("Payback Period", payback_text)
+    with result_cols[1]:
+        render_metric_card("Total Cost", f"₹{financial_result['total_cost']:,.0f}")
+        render_metric_card("Fixed Cost", f"₹{financial_result['fixed_cost']:,.0f}")
+        render_metric_card("Variable Cost", f"₹{financial_result['variable_cost']:,.0f}")
+
+    st.subheader("5) Interpretation")
+    if roi_value > 20:
+        roi_text = "High return investment."
+    elif roi_value > 10:
+        roi_text = "Moderate return."
+    else:
+        roi_text = "Low return."
+
+    if np.isfinite(payback):
+        if payback < 2:
+            payback_text = "Fast recovery."
+        elif payback < 5:
+            payback_text = "Moderate recovery."
+        else:
+            payback_text = "Slow recovery."
+    else:
+        payback_text = "No payback expected (profit is non-positive)."
+
+    st.markdown(
+        "\n".join(
+            [
+                f"**ROI Insight:** {roi_text}",
+                f"**Payback Insight:** {payback_text}",
+            ]
+        )
+    )
+
+
+def render_risk_analysis_section(
+    *,
+    user_inputs_df: pd.DataFrame,
+    predicted_revenue_in_inr: float,
+    investment: float,
+    competition: str,
+    capacity: int,
+    footfall: int,
+) -> None:
+    st.title("Risk Analysis")
+    st.caption("Risk decomposition using simulation output and operating context.")
+
+    st.subheader("1) Inputs Used")
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    expected_profit = float(sim_result["expected_profit"])
+    std_dev = float(sim_result["std_dev"])
+
+    input_cols = st.columns(3)
+    with input_cols[0]:
+        render_metric_card("Std Dev", f"₹{std_dev:,.0f}")
+    with input_cols[1]:
+        render_metric_card("Expected Profit", f"₹{expected_profit:,.0f}")
+    with input_cols[2]:
+        render_metric_card("Competition", str(competition))
+
+    st.markdown(
+        f"**Capacity:** {capacity}  \n"
+        f"**Footfall:** {footfall}"
+    )
+
+    st.subheader("2) Risk Formulas")
+    st.latex(r"Financial\ Risk = \frac{\sigma}{Profit}")
+    st.latex(r"Market\ Risk = f(Competition)")
+    st.latex(r"Operational\ Risk = \frac{Footfall}{Capacity}")
+    st.latex(r"Risk = w_1 F + w_2 M + w_3 O")
+
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=investment,
+    )
+
+    risk_agent = RiskAgent()
+    risk_result = risk_agent.assess(
+        std_dev=std_dev,
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        competition=competition,
+        capacity=capacity,
+        footfall=footfall,
+    )
+
+    financial_risk = float(risk_result["financial_risk"])
+    market_risk = float(risk_result["market_risk"])
+    operational_risk = float(risk_result["operational_risk"])
+
+    st.subheader("3) How Each Risk Component is Derived")
+    utilization = float(footfall) / float(max(capacity, 1))
+    if expected_profit <= 0:
+        financial_step = "Expected Profit ≤ 0, so Financial Risk is capped at 1.00."
+    else:
+        financial_step = (
+            f"Financial Risk = ₹{std_dev:,.0f} / ₹{expected_profit:,.0f} = "
+            f"{financial_risk:.2f}"
+        )
+
+    st.markdown(
+        "\n".join(
+            [
+                "**Financial Risk**: Measures uncertainty in profit.",
+                financial_step,
+                "Higher variance → higher financial uncertainty.",
+                "",
+                "**Market Risk**: Based on competition level.",
+                "Low → 0.3 | Medium → 0.6 | High → 1.0",
+                f"Competition = {competition} → Market Risk = {market_risk:.2f}",
+                "",
+                "**Operational Risk**: Based on capacity utilization.",
+                f"Utilization = Footfall / Capacity = {footfall} / {capacity} = {utilization:.2f}",
+                "If < 0.5 → 0.8 | If 0.5–0.8 → 0.5 | If > 0.8 → 0.3",
+                f"Operational Risk = {operational_risk:.2f}",
+            ]
+        )
+    )
+
+    st.subheader("4) Risk Components")
+    risk_cols = st.columns(3)
+
+    with risk_cols[0]:
+        st.write(f"Financial Risk: {financial_risk:.2f}")
+        st.progress(min(max(financial_risk, 0.0), 1.0))
+    with risk_cols[1]:
+        st.write(f"Market Risk: {market_risk:.2f}")
+        st.progress(min(max(market_risk, 0.0), 1.0))
+    with risk_cols[2]:
+        st.write(f"Operational Risk: {operational_risk:.2f}")
+        st.progress(min(max(operational_risk, 0.0), 1.0))
+
+    st.subheader("5) Final Risk Score")
+    risk_score = float(risk_result["risk_score"])
+    w1 = risk_agent.financial_weight
+    w2 = risk_agent.market_weight
+    w3 = risk_agent.operational_weight
+    financial_term = w1 * financial_risk
+    market_term = w2 * market_risk
+    operational_term = w3 * operational_risk
+    st.markdown(
+        "\n".join(
+            [
+                f"w1 = {w1:.2f} | w2 = {w2:.2f} | w3 = {w3:.2f}",
+                "Risk Score = (w1 × Financial) + (w2 × Market) + (w3 × Operational)",
+                (
+                    f"= ({w1:.2f} × {financial_risk:.2f}) + "
+                    f"({w2:.2f} × {market_risk:.2f}) + "
+                    f"({w3:.2f} × {operational_risk:.2f})"
+                ),
+                (
+                    f"= {financial_term:.3f} + {market_term:.3f} + "
+                    f"{operational_term:.3f} = {risk_score:.3f}"
+                ),
+                f"**Risk Score:** {risk_score:.2f}",
+                f"**Risk Level:** {risk_result['risk_level']}",
+            ]
+        )
+    )
+
+    st.subheader("6) Interpretation")
+    risk_level = str(risk_result["risk_level"])
+    if risk_level == "Low Risk":
+        risk_text = "Stable and safe business."
+    elif risk_level == "Medium Risk":
+        risk_text = "Moderate uncertainty."
+    else:
+        risk_text = "High uncertainty, caution advised."
+    st.info(
+        "\n".join(
+            [
+                f"Financial Risk → instability in earnings. {risk_text}",
+                "Market Risk → external competition pressure.",
+                "Operational Risk → internal efficiency driven by utilization.",
+            ]
+        )
+    )
+
+    st.subheader("7) Risk Contribution")
+    contribution_values = np.array(
+        [
+            risk_agent.financial_weight * financial_risk,
+            risk_agent.market_weight * market_risk,
+            risk_agent.operational_weight * operational_risk,
+        ],
+        dtype=float,
+    )
+    total_contribution = float(contribution_values.sum())
+    if total_contribution > 0:
+        contribution_percentages = (contribution_values / total_contribution) * 100.0
+        st.markdown(
+            "\n".join(
+                [
+                    f"Financial = {contribution_percentages[0]:.0f}%",
+                    f"Market = {contribution_percentages[1]:.0f}%",
+                    f"Operational = {contribution_percentages[2]:.0f}%",
+                ]
+            )
+        )
+        fig, axis = plt.subplots(figsize=(6, 4))
+        axis.pie(
+            contribution_values,
+            labels=["Financial", "Market", "Operational"],
+            autopct="%1.1f%%",
+            startangle=90,
+        )
+        axis.axis("equal")
+        st.pyplot(fig, width="stretch")
+    else:
+        st.info("Risk contributions are unavailable for visualization.")
+
+
 def render_model_summary(revenue_artifact: Dict, success_artifact: Dict) -> None:
     reg_model = revenue_artifact["model"]
     cls_model = success_artifact["model"]
@@ -1073,6 +1386,8 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
             "Prediction",
             "Prediction Agent – Random Forest Dashboard",
             "Detailed Simulation Analysis",
+            "Financial Analysis",
+            "Risk Analysis",
         ],
     )
 
@@ -1103,6 +1418,12 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
     competition = st.sidebar.selectbox("Competition", options=["Low", "Medium", "High"], index=1)
     city = st.sidebar.selectbox("Actual Location / City", options=city_options)
     cuisine = st.sidebar.selectbox("Cuisine Type", options=cuisine_options)
+    investment = st.sidebar.number_input(
+        "Investment (₹)",
+        min_value=100000.0,
+        value=1000000.0,
+        step=50000.0,
+    )
 
     scenario = {
         "seating_capacity": int(seating_capacity),
@@ -1111,6 +1432,7 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
         "competition": str(competition),
         "city": city,
         "cuisine": cuisine,
+        "investment": float(investment),
     }
 
     return page_selection, scenario
@@ -1216,6 +1538,25 @@ def main() -> None:
             user_inputs_df=user_inputs_df,
             predicted_revenue_in_inr=predicted_revenue_in_inr,
             success_probability=success_probability,
+        )
+        return
+
+    if page_selection == "Financial Analysis":
+        render_financial_analysis_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            investment=float(scenario["investment"]),
+        )
+        return
+
+    if page_selection == "Risk Analysis":
+        render_risk_analysis_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            investment=float(scenario["investment"]),
+            competition=str(scenario["competition"]),
+            capacity=int(scenario["seating_capacity"]),
+            footfall=int(scenario["expected_footfall"]),
         )
         return
 
