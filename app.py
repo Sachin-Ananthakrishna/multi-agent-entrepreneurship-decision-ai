@@ -30,6 +30,7 @@ from src.data_preprocessing import (
     add_engineered_features,
     map_location_to_category,
 )
+from src.decision_agent import DecisionAgent
 from src.evaluate import evaluate_classification, evaluate_regression
 from src.financial_agent import FinancialAgent
 from src.risk_agent import RiskAgent
@@ -975,6 +976,174 @@ def render_risk_analysis_section(
         st.info("Risk contributions are unavailable for visualization.")
 
 
+def render_decision_analysis_section(
+    *,
+    predicted_revenue_in_inr: float,
+    success_probability: float,
+    competition: str,
+    investment: float,
+    capacity: int,
+    footfall: int,
+) -> None:
+    st.title("Decision Analysis (AHP + TOPSIS)")
+    st.caption("Decision synthesis using normalized criteria, AHP weights, and TOPSIS.")
+
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    expected_profit = float(sim_result["expected_profit"])
+    std_dev = float(sim_result["std_dev"])
+
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=investment,
+    )
+
+    risk_agent = RiskAgent()
+    risk_result = risk_agent.assess(
+        std_dev=std_dev,
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        competition=competition,
+        capacity=capacity,
+        footfall=footfall,
+    )
+    risk_score = float(risk_result["risk_score"])
+
+    st.subheader("1) Inputs Used from Previous Agents")
+    st.markdown(
+        "\n".join(
+            [
+                f"Expected Profit = ₹{expected_profit:,.0f}",
+                f"Success Probability = {success_probability:.4f}",
+                f"Competition = {competition}",
+                f"Risk Score = {risk_score:.2f}",
+                "These values are obtained from previous agents in the RAMDA pipeline.",
+            ]
+        )
+    )
+
+    st.subheader("2) Decision Criteria")
+    st.markdown(
+        "\n".join(
+            [
+                "Profitability → Expected Profit",
+                "Demand → Success Probability",
+                "Competition → Market condition",
+                "Risk → Business uncertainty",
+            ]
+        )
+    )
+
+    st.subheader("3) Normalization of Criteria")
+    st.latex(r"Profit_{norm} = \frac{Profit}{MaxProfit}")
+    st.latex(r"Demand_{norm} = Success\ Probability")
+    st.latex(r"Competition_{norm} = Mapping(Low=1,\ Medium=0.6,\ High=0.3)")
+    st.latex(r"Risk_{norm} = 1 - RiskScore")
+
+    decision_agent = DecisionAgent()
+    decision_result = decision_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        competition=competition,
+        risk_score=risk_score,
+        max_profit=max(expected_profit, 1.0),
+    )
+
+    st.markdown(
+        "\n".join(
+            [
+                f"Profit_norm = {decision_result['profit_norm']:.3f}",
+                f"Demand_norm = {decision_result['demand_norm']:.3f}",
+                f"Competition_norm = {decision_result['competition_norm']:.3f}",
+                f"Risk_norm = {decision_result['risk_norm']:.3f}",
+            ]
+        )
+    )
+
+    st.subheader("4) AHP Weight Assignment")
+    st.latex(r"W = [w_1, w_2, w_3, w_4]")
+    st.latex(r"W = [0.35,\ 0.25,\ 0.20,\ 0.20]")
+    st.markdown(
+        "\n".join(
+            [
+                "Profitability → 35%",
+                "Demand → 25%",
+                "Competition → 20%",
+                "Risk → 20%",
+            ]
+        )
+    )
+
+    st.subheader("5) TOPSIS Calculation")
+    st.latex(r"A^+ = [1,1,1,1]")
+    st.latex(r"A^- = [0,0,0,0]")
+    st.markdown(
+        "\n".join(
+            [
+                "A⁺ → Best possible scenario",
+                "A⁻ → Worst possible scenario",
+            ]
+        )
+    )
+    st.latex(r"D^+ = \sqrt{\sum w_i (V_i - A^+_i)^2}")
+    st.latex(r"D^- = \sqrt{\sum w_i (V_i - A^-_i)^2}")
+    st.markdown(
+        "\n".join(
+            [
+                f"D⁺ = {decision_result['D_plus']:.3f}",
+                f"D⁻ = {decision_result['D_minus']:.3f}",
+            ]
+        )
+    )
+
+    st.subheader("6) Decision Score")
+    st.latex(r"C = \frac{D^-}{D^+ + D^-}")
+    st.markdown(f"Decision Score = {decision_result['decision_score']:.3f}")
+
+    st.subheader("7) Final Recommendation")
+    decision_score = float(decision_result["decision_score"])
+    st.markdown(
+        "\n".join(
+            [
+                f"Decision Score = {decision_score:.3f}",
+                f"Recommendation = {decision_result['decision']}",
+            ]
+        )
+    )
+
+    if decision_score > 0.7:
+        decision_text = "This business has strong potential and is highly recommended."
+    elif decision_score > 0.5:
+        decision_text = "This business has moderate potential."
+    else:
+        decision_text = "This business is not recommended due to low performance."
+    st.info(decision_text)
+
+    st.subheader("8) Criteria Contribution")
+    weights = decision_result["weights"]
+    contributions = np.array(
+        [
+            weights[0] * decision_result["profit_norm"],
+            weights[1] * decision_result["demand_norm"],
+            weights[2] * decision_result["competition_norm"],
+            weights[3] * decision_result["risk_norm"],
+        ],
+        dtype=float,
+    )
+    if contributions.sum() > 0:
+        contribution_df = pd.DataFrame(
+            {
+                "Contribution": contributions,
+            },
+            index=["Profit", "Demand", "Competition", "Risk"],
+        )
+        st.bar_chart(contribution_df, height=260)
+    else:
+        st.info("Contribution chart is unavailable for zero-valued criteria.")
+
+
 def render_model_summary(revenue_artifact: Dict, success_artifact: Dict) -> None:
     reg_model = revenue_artifact["model"]
     cls_model = success_artifact["model"]
@@ -1388,6 +1557,7 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
             "Detailed Simulation Analysis",
             "Financial Analysis",
             "Risk Analysis",
+            "Decision Analysis",
         ],
     )
 
@@ -1555,6 +1725,17 @@ def main() -> None:
             predicted_revenue_in_inr=predicted_revenue_in_inr,
             investment=float(scenario["investment"]),
             competition=str(scenario["competition"]),
+            capacity=int(scenario["seating_capacity"]),
+            footfall=int(scenario["expected_footfall"]),
+        )
+        return
+
+    if page_selection == "Decision Analysis":
+        render_decision_analysis_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=str(scenario["competition"]),
+            investment=float(scenario["investment"]),
             capacity=int(scenario["seating_capacity"]),
             footfall=int(scenario["expected_footfall"]),
         )
