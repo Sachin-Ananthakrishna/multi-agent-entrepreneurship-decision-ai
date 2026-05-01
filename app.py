@@ -31,6 +31,7 @@ from src.data_preprocessing import (
     map_location_to_category,
 )
 from src.evaluate import evaluate_classification, evaluate_regression
+from src.simulation_agent import MonteCarloSimulator
 from src.utils import load_model_artifact
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -426,6 +427,22 @@ def format_revenue_rupees_monthly(value_lakh: float) -> str:
     return f"Approx monthly: Rs {value_lakh * 100000:,.0f}"
 
 
+def format_inr(value: float) -> str:
+    """Format INR values with separators."""
+    return f"Rs {value:,.0f}"
+
+
+def assess_risk_level(std_dev: float, baseline: float) -> Tuple[str, float]:
+    """Classify risk level based on standard deviation as a share of baseline."""
+    safe_baseline = max(float(baseline), 1.0)
+    ratio = float(std_dev) / safe_baseline
+    if ratio <= 0.10:
+        return "Low", ratio
+    if ratio <= 0.20:
+        return "Medium", ratio
+    return "High", ratio
+
+
 def compute_model_metrics(revenue_artifact: Dict, success_artifact: Dict) -> Tuple[Dict, Dict]:
     regression_metrics: Dict[str, float] = {}
     classification_metrics: Dict[str, float] = {}
@@ -449,6 +466,7 @@ def render_prediction_section(
     user_inputs_df: pd.DataFrame,
     predicted_revenue: float,
     success_probability: float,
+    predicted_revenue_in_inr: float,
 ) -> None:
     st.title("Prediction Agent: Revenue and Success Forecast")
     st.caption(
@@ -470,6 +488,178 @@ def render_prediction_section(
 
     verdict = "Likely Successful" if success_probability >= 0.5 else "Needs Attention"
     st.info(f"Model Verdict: {verdict}")
+
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    risk_label, _ = assess_risk_level(
+        sim_result["std_dev"],
+        predicted_revenue_in_inr,
+    )
+
+    st.subheader("Simulation Summary")
+    st.markdown(
+        "\n".join(
+            [
+                f"Expected Profit: {format_inr(sim_result['expected_profit'])}",
+                f"Profit Probability: {sim_result['profit_probability'] * 100:.2f}%",
+                (
+                    f"Risk (Std Dev): {format_inr(sim_result['std_dev'])} "
+                    f"({risk_label})"
+                ),
+            ]
+        )
+    )
+
+
+def render_simulation_detail_section(
+    *,
+    user_inputs_df: pd.DataFrame,
+    predicted_revenue_in_inr: float,
+    success_probability: float,
+) -> None:
+    st.title("Detailed Simulation Analysis")
+    st.caption("Monte Carlo simulation for revenue, cost, and profit uncertainty.")
+
+    st.subheader("User Inputs")
+    st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+
+    st.subheader("1) Inputs Used")
+    cost_ratio = st.slider("Cost Ratio", min_value=0.6, max_value=0.8, value=0.7, step=0.01)
+    num_simulations = st.slider(
+        "Number of Simulations",
+        min_value=500,
+        max_value=5000,
+        value=1000,
+        step=100,
+    )
+    revenue_uncertainty = st.slider(
+        "Revenue Uncertainty (Std Dev %)",
+        min_value=0.05,
+        max_value=0.2,
+        value=0.1,
+        step=0.01,
+    )
+    cost_uncertainty = st.slider(
+        "Cost Uncertainty (Std Dev %)",
+        min_value=0.05,
+        max_value=0.2,
+        value=0.1,
+        step=0.01,
+    )
+
+    input_cols = st.columns(2)
+    with input_cols[0]:
+        render_metric_card("Predicted Revenue (μ_R)", f"₹{predicted_revenue_in_inr:,.0f}")
+        render_metric_card("Cost Ratio", f"{cost_ratio:.2f}")
+    with input_cols[1]:
+        render_metric_card("Simulations", str(num_simulations))
+        render_metric_card(
+            "Uncertainty",
+            f"Revenue {revenue_uncertainty * 100:.0f}% | Cost {cost_uncertainty * 100:.0f}%",
+        )
+
+    st.subheader("2) Distribution Model")
+    mu_cost = cost_ratio * predicted_revenue_in_inr
+    st.latex(r"Revenue_i \sim \mathcal{N}(\mu_R, \sigma_R)")
+    st.latex(r"Cost_i \sim \mathcal{N}(\mu_C, \sigma_C)")
+    st.latex(r"Profit_i = Revenue_i - Cost_i")
+    st.latex(r"E(Profit) = \frac{1}{N} \sum_{i=1}^{N} Profit_i")
+    st.latex(r"Var(Profit) = \frac{1}{N} \sum_{i=1}^{N} (Profit_i - E(Profit))^2")
+    st.latex(r"\sigma_R = \alpha \cdot \mu_R")
+    st.latex(r"\sigma_C = \beta \cdot \mu_C")
+
+    st.markdown(
+        f"μ_R = ₹{predicted_revenue_in_inr:,.0f}  \n"
+        f"σ_R = {revenue_uncertainty * 100:.0f}% × μ_R  \n"
+        f"μ_C = ₹{mu_cost:,.0f}  \n"
+        f"σ_C = {cost_uncertainty * 100:.0f}% × μ_C"
+    )
+
+    st.subheader("3) Mathematical Formulation")
+    st.markdown(
+        "The simulation draws revenue and cost samples from the normal distributions above, then computes profit for each iteration."
+    )
+    st.latex(r"\mu_R = \text{Predicted Revenue}")
+    st.latex(r"\mu_C = \text{Cost Ratio} \times \mu_R")
+
+    simulator = MonteCarloSimulator(
+        cost_ratio=cost_ratio,
+        num_simulations=num_simulations,
+        revenue_uncertainty=revenue_uncertainty,
+        cost_uncertainty=cost_uncertainty,
+        random_state=42,
+    )
+    sim_result = simulator.simulate(predicted_revenue_in_inr, return_distribution=True)
+    profit_samples = sim_result.get("profit_distribution", np.array([]))
+    revenue_samples = sim_result.get("revenue_distribution", np.array([]))
+    cost_samples = sim_result.get("cost_distribution", np.array([]))
+
+    st.subheader("4) Simulation Results")
+    result_cols = st.columns(3)
+    expected_profit = sim_result["expected_profit"]
+    variance = sim_result["variance"]
+    std_dev = sim_result["std_dev"]
+    profit_probability = sim_result["profit_probability"]
+    cv = float(std_dev / expected_profit) if expected_profit != 0 else float("nan")
+
+    with result_cols[0]:
+        render_metric_card("Expected Profit", f"₹{expected_profit:,.0f}")
+        render_metric_card("Variance", f"₹{variance:,.0f}")
+    with result_cols[1]:
+        render_metric_card("Std Dev", f"₹{std_dev:,.0f}")
+        render_metric_card("Risk Ratio (CV)", f"{cv:.2f}")
+    with result_cols[2]:
+        render_metric_card("Profit Probability", f"{profit_probability * 100:.2f}%")
+        render_metric_card("Simulated Scenarios", str(num_simulations))
+
+    st.subheader("5) Sample Simulation Runs")
+    if revenue_samples.size and cost_samples.size and profit_samples.size:
+        sample_df = pd.DataFrame(
+            {
+                "Iteration": range(1, min(6, len(profit_samples) + 1)),
+                "Revenue": [f"₹{value:,.0f}" for value in revenue_samples[:5]],
+                "Cost": [f"₹{value:,.0f}" for value in cost_samples[:5]],
+                "Profit": [f"₹{value:,.0f}" for value in profit_samples[:5]],
+            }
+        )
+        st.table(sample_df)
+    else:
+        st.info("Simulation distributions are unavailable for sample display.")
+
+    st.subheader("6) Visualization")
+    if profit_samples.size:
+        fig = simulator.plot_profit_distribution(profit_samples)
+        st.pyplot(fig, width="stretch")
+    else:
+        st.info("Profit distribution is unavailable for plotting.")
+
+    st.subheader("7) Interpretation")
+    if profit_probability > 0.8:
+        profit_text = "High probability of profit — favorable business scenario."
+    elif profit_probability > 0.5:
+        profit_text = "Moderate probability — moderate risk."
+    else:
+        profit_text = "Low probability — high risk."
+
+    volatility_ratio = float(std_dev / max(abs(expected_profit), 1.0))
+    if volatility_ratio > 0.20:
+        volatility_text = "High volatility → risky returns."
+    elif volatility_ratio > 0.10:
+        volatility_text = "Moderate volatility — pay attention to uncertainty."
+    else:
+        volatility_text = "Stable returns → safer outcome profile."
+
+    st.markdown(
+        "\n".join(
+            [
+                f"**Profit Probability:** {profit_text}",
+                f"**Volatility:** {volatility_text}",
+                f"**Expected Profit:** {format_inr(expected_profit)}",
+                f"**Standard Deviation:** {format_inr(std_dev)}",
+                f"**Risk Ratio:** {cv:.2f}",
+            ]
+        )
+    )
 
 
 def render_model_summary(revenue_artifact: Dict, success_artifact: Dict) -> None:
@@ -879,7 +1069,11 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
     st.sidebar.title("Navigator")
     page_selection = st.sidebar.radio(
         "Select section",
-        options=["Prediction", "Prediction Agent – Random Forest Dashboard"],
+        options=[
+            "Prediction",
+            "Prediction Agent – Random Forest Dashboard",
+            "Detailed Simulation Analysis",
+        ],
     )
 
     st.sidebar.markdown("---")
@@ -1006,9 +1200,23 @@ def main() -> None:
         sensitivity_df["Success Probability (Smoothed)"],
         float(scenario["expected_footfall"]),
     )
+    predicted_revenue_in_inr = predicted_revenue * 100000.0
 
     if page_selection == "Prediction":
-        render_prediction_section(user_inputs_df, predicted_revenue, success_probability)
+        render_prediction_section(
+            user_inputs_df,
+            predicted_revenue,
+            success_probability,
+            predicted_revenue_in_inr,
+        )
+        return
+
+    if page_selection == "Detailed Simulation Analysis":
+        render_simulation_detail_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+        )
         return
 
     render_dashboard_section(
