@@ -33,8 +33,10 @@ from src.data_preprocessing import (
 from src.decision_agent import DecisionAgent
 from src.evaluate import evaluate_classification, evaluate_regression
 from src.financial_agent import FinancialAgent
+from src.ramda_agent import RAMDAAgent
 from src.risk_agent import RiskAgent
 from src.simulation_agent import MonteCarloSimulator
+from src.strategy_agent import StrategyAgent
 from src.utils import load_model_artifact
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -470,6 +472,7 @@ def render_prediction_section(
     predicted_revenue: float,
     success_probability: float,
     predicted_revenue_in_inr: float,
+    competition: str,
 ) -> None:
     st.title("Prediction Agent: Revenue and Success Forecast")
     st.caption(
@@ -493,7 +496,7 @@ def render_prediction_section(
     st.info(f"Model Verdict: {verdict}")
 
     simulator = MonteCarloSimulator(random_state=42)
-    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
     risk_label, _ = assess_risk_level(
         sim_result["std_dev"],
         predicted_revenue_in_inr,
@@ -670,13 +673,14 @@ def render_financial_analysis_section(
     user_inputs_df: pd.DataFrame,
     predicted_revenue_in_inr: float,
     investment: float,
+    competition: str,
 ) -> None:
     st.title("Financial Analysis")
     st.caption("Cost structure, ROI, and payback derived from prediction and simulation outputs.")
 
     st.subheader("1) Inputs Used")
     simulator = MonteCarloSimulator(random_state=42)
-    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
     expected_profit = float(sim_result["expected_profit"])
 
     input_cols = st.columns(3)
@@ -810,7 +814,7 @@ def render_risk_analysis_section(
 
     st.subheader("1) Inputs Used")
     simulator = MonteCarloSimulator(random_state=42)
-    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
     expected_profit = float(sim_result["expected_profit"])
     std_dev = float(sim_result["std_dev"])
 
@@ -989,7 +993,7 @@ def render_decision_analysis_section(
     st.caption("Decision synthesis using normalized criteria, AHP weights, and TOPSIS.")
 
     simulator = MonteCarloSimulator(random_state=42)
-    sim_result = simulator.simulate(predicted_revenue_in_inr)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
     expected_profit = float(sim_result["expected_profit"])
     std_dev = float(sim_result["std_dev"])
 
@@ -1142,6 +1146,274 @@ def render_decision_analysis_section(
         st.bar_chart(contribution_df, height=260)
     else:
         st.info("Contribution chart is unavailable for zero-valued criteria.")
+
+
+def render_ramda_analysis_section(
+    *,
+    predicted_revenue_in_inr: float,
+    success_probability: float,
+    competition: str,
+    investment: float,
+    capacity: int,
+    footfall: int,
+) -> None:
+    st.title("Investment Decision using RAMDA Algorithm")
+    st.caption("Final investment decision using normalized profit, risk, and decision score.")
+
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
+    expected_profit = float(sim_result["expected_profit"])
+    variance = float(sim_result["variance"])
+    std_dev = float(sim_result["std_dev"])
+
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=investment,
+    )
+
+    risk_agent = RiskAgent()
+    risk_result = risk_agent.assess(
+        std_dev=std_dev,
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        competition=competition,
+        capacity=capacity,
+        footfall=footfall,
+    )
+
+    decision_agent = DecisionAgent()
+    decision_result = decision_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        competition=competition,
+        risk_score=float(risk_result["risk_score"]),
+        max_profit=max(expected_profit, 1.0),
+    )
+
+    ramda_agent = RAMDAAgent()
+    ramda_result = ramda_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        decision_score=float(decision_result["decision_score"]),
+        variance=variance,
+        risk_score=float(risk_result["risk_score"]),
+        roi=float(financial_result["roi"]),
+    )
+
+    st.subheader("1) Formula Display")
+    st.latex(
+        r"RAMDA = \frac{E_{norm} \cdot P_{success} \cdot C}{1 + \lambda \cdot Var_{norm}}"
+    )
+    st.markdown(
+        "\n".join(
+            [
+                "E_norm = normalized expected profit",
+                "P_success = success probability",
+                "C = TOPSIS decision score",
+                "Var_norm = normalized profit variance",
+                "lambda = risk sensitivity factor",
+            ]
+        )
+    )
+
+    st.subheader("2) Input Source Table")
+    input_table = pd.DataFrame(
+        [
+            {
+                "Parameter": "Expected Profit",
+                "Value": f"₹{expected_profit:,.0f}",
+                "Source": "Monte Carlo Simulation",
+            },
+            {
+                "Parameter": "Success Probability",
+                "Value": f"{success_probability:.4f}",
+                "Source": "Classification Model",
+            },
+            {
+                "Parameter": "Decision Score (C)",
+                "Value": f"{float(decision_result['decision_score']):.3f}",
+                "Source": "TOPSIS",
+            },
+            {
+                "Parameter": "Variance",
+                "Value": f"₹{variance:,.0f}",
+                "Source": "Monte Carlo Simulation",
+            },
+            {
+                "Parameter": "lambda (Risk Factor)",
+                "Value": f"{ramda_agent.risk_lambda:.2f}",
+                "Source": "System Parameter",
+            },
+        ]
+    )
+    st.table(input_table)
+
+    st.subheader("3) Normalized Values")
+    st.markdown(
+        "\n".join(
+            [
+                f"E_norm = {ramda_result['profit_norm']:.3f}",
+                f"Var_norm = {ramda_result['normalized_variance']:.3f}",
+            ]
+        )
+    )
+
+    st.subheader("4) Step-by-Step Calculation")
+    numerator = (
+        float(ramda_result["profit_norm"])
+        * float(success_probability)
+        * float(decision_result["decision_score"])
+    )
+    denominator = 1.0 + ramda_agent.risk_lambda * float(ramda_result["normalized_variance"])
+    st.markdown(
+        "\n".join(
+            [
+                (
+                    f"Numerator = {ramda_result['profit_norm']:.3f} × "
+                    f"{success_probability:.4f} × "
+                    f"{float(decision_result['decision_score']):.3f} = {numerator:.3f}"
+                ),
+                (
+                    f"Denominator = 1 + {ramda_agent.risk_lambda:.2f} × "
+                    f"{ramda_result['normalized_variance']:.3f} = {denominator:.3f}"
+                ),
+                f"RAMDA = {numerator:.3f} / {denominator:.3f}",
+            ]
+        )
+    )
+
+    st.subheader("5) Final Result")
+    ramda_score = float(ramda_result["ramda_score"])
+    st.markdown(f"**RAMDA Score:** {ramda_score:.3f}")
+    st.markdown(f"**Confidence:** {ramda_result['confidence']}")
+    if ramda_result["decision"] == "INVEST":
+        st.success("Decision: INVEST")
+    else:
+        st.error("Decision: DO NOT INVEST")
+
+    st.subheader("6) Interpretation")
+    if ramda_score > 0.5:
+        st.markdown("High RAMDA score indicates a strong business opportunity.")
+    elif ramda_score > 0.25:
+        st.markdown("Moderate RAMDA score indicates a mixed opportunity.")
+    else:
+        st.markdown("Low RAMDA score suggests a risky or weak business case.")
+
+    st.subheader("Debug Outputs")
+    st.markdown(
+        "\n".join(
+            [
+                f"expected_profit = ₹{ramda_result['expected_profit']:,.0f}",
+                f"profit_norm = {ramda_result['profit_norm']:.3f}",
+                f"success_probability = {ramda_result['success_probability']:.4f}",
+                f"decision_score = {ramda_result['decision_score']:.3f}",
+                f"variance = ₹{ramda_result['variance']:,.0f}",
+                f"normalized_variance = {ramda_result['normalized_variance']:.3f}",
+                f"ramda_score = {ramda_result['ramda_score']:.3f}",
+                f"lambda_used = {ramda_result['lambda_used']:.2f}",
+            ]
+        )
+    )
+
+
+def render_strategy_section(
+    *,
+    predicted_revenue_in_inr: float,
+    success_probability: float,
+    competition: str,
+    avg_spend: float,
+    investment: float,
+    capacity: int,
+    footfall: int,
+) -> None:
+    st.title("Strategic Recommendations")
+    st.caption("Rule-based guidance derived from upstream agent outputs.")
+
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(predicted_revenue_in_inr, competition=competition)
+    expected_profit = float(sim_result["expected_profit"])
+    std_dev = float(sim_result["std_dev"])
+
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=investment,
+    )
+
+    risk_agent = RiskAgent()
+    risk_result = risk_agent.assess(
+        std_dev=std_dev,
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        competition=competition,
+        capacity=capacity,
+        footfall=footfall,
+    )
+
+    decision_agent = DecisionAgent()
+    decision_result = decision_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        competition=competition,
+        risk_score=float(risk_result["risk_score"]),
+        max_profit=max(expected_profit, 1.0),
+    )
+
+    ramda_agent = RAMDAAgent()
+    ramda_result = ramda_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        decision_score=float(decision_result["decision_score"]),
+        variance=float(sim_result["variance"]),
+        risk_score=float(risk_result["risk_score"]),
+        roi=float(financial_result["roi"]),
+    )
+
+    strategy_agent = StrategyAgent()
+    strategy = strategy_agent.generate_strategy(
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        risk_level=str(risk_result["risk_level"]),
+        risk_score=float(risk_result["risk_score"]),
+        final_decision=str(ramda_result["decision"]),
+        competition=competition,
+        avg_spend=avg_spend,
+        success_probability=success_probability,
+        capacity=capacity,
+        footfall=footfall,
+    )
+
+    st.markdown("These recommendations are derived from previous agents in the RAMDA pipeline.")
+
+    st.subheader("Strategy Confidence")
+    st.write(strategy["strategy_confidence"])
+
+    st.subheader("Strategic Summary")
+    st.write(strategy["strategic_summary"])
+
+    st.subheader("Action Priority")
+    st.write(strategy["action_priority"])
+
+    st.subheader("Pricing Strategy")
+    st.write(strategy["pricing_strategy"])
+
+    st.subheader("Branding Strategy")
+    st.write(strategy["branding_strategy"])
+
+    st.subheader("Promotional Strategy")
+    st.write(strategy["promotional_strategy"])
+
+    st.subheader("Differentiation Strategy")
+    st.write(strategy["differentiation_strategy"])
+
+    st.subheader("Expansion Strategy")
+    st.write(strategy["expansion_strategy"])
+
+    st.subheader("Operational Insight")
+    st.write(strategy["operational_insight"])
 
 
 def render_model_summary(revenue_artifact: Dict, success_artifact: Dict) -> None:
@@ -1558,6 +1830,8 @@ def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
             "Financial Analysis",
             "Risk Analysis",
             "Decision Analysis",
+            "Investment Decision (RAMDA)",
+            "Strategic Recommendations",
         ],
     )
 
@@ -1700,6 +1974,7 @@ def main() -> None:
             predicted_revenue,
             success_probability,
             predicted_revenue_in_inr,
+            competition=str(scenario["competition"]),
         )
         return
 
@@ -1716,6 +1991,7 @@ def main() -> None:
             user_inputs_df=user_inputs_df,
             predicted_revenue_in_inr=predicted_revenue_in_inr,
             investment=float(scenario["investment"]),
+            competition=str(scenario["competition"]),
         )
         return
 
@@ -1735,6 +2011,29 @@ def main() -> None:
             predicted_revenue_in_inr=predicted_revenue_in_inr,
             success_probability=success_probability,
             competition=str(scenario["competition"]),
+            investment=float(scenario["investment"]),
+            capacity=int(scenario["seating_capacity"]),
+            footfall=int(scenario["expected_footfall"]),
+        )
+        return
+
+    if page_selection == "Investment Decision (RAMDA)":
+        render_ramda_analysis_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=str(scenario["competition"]),
+            investment=float(scenario["investment"]),
+            capacity=int(scenario["seating_capacity"]),
+            footfall=int(scenario["expected_footfall"]),
+        )
+        return
+
+    if page_selection == "Strategic Recommendations":
+        render_strategy_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=str(scenario["competition"]),
+            avg_spend=float(scenario["average_meal_price"]),
             investment=float(scenario["investment"]),
             capacity=int(scenario["seating_capacity"]),
             footfall=int(scenario["expected_footfall"]),
