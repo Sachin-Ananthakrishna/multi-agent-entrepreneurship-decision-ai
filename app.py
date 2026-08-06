@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+import altair as alt
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -48,6 +49,8 @@ SUCCESS_MODEL_PATH = ROOT_DIR / "models" / "success_model.pkl"
 PROCESSED_REGRESSION_PATH = ROOT_DIR / "outputs" / "processed_regression.npz"
 PROCESSED_CLASSIFICATION_PATH = ROOT_DIR / "outputs" / "processed_classification.npz"
 SENSITIVITY_ANALYSIS_PATH = ROOT_DIR / "outputs" / "sensitivity_analysis.png"
+
+NAV_ITEMS = ["Dashboard", "Analytics"]
 
 
 @st.cache_data
@@ -378,30 +381,398 @@ def apply_dashboard_styles() -> None:
     st.markdown(
         """
         <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/icon?family=Material+Icons+Outlined');
+
+        :root {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --muted: #6b7280;
+            --text: #0f172a;
+            --accent: #2f6fe4;
+            --accent-soft: #e7f0ff;
+            --positive: #16a34a;
+            --negative: #dc2626;
+            --warning: #f59e0b;
+            --border: #e5e7eb;
+            --shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        html, body, [class*="css"] {
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+        }
+
+        .stApp {
+            background: radial-gradient(circle at 10% 0%, #f3f7ff 0%, #f5f7fb 45%, #ffffff 100%);
+            color: var(--text);
+        }
+
+        .block-container {
+            padding-top: 1.4rem;
+            padding-bottom: 2.4rem;
+        }
+
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 999;
+            display: grid;
+            grid-template-columns: 1.3fr 4fr 1fr;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.9rem 1.6rem;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(229, 231, 235, 0.7);
+            border-radius: 14px;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+            backdrop-filter: blur(10px);
+        }
+
+        .nav-logo {
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: var(--text);
+            letter-spacing: 0.02em;
+        }
+
+        .nav-profile {
+            display: flex;
+            justify-content: flex-end;
+            color: var(--muted);
+        }
+
+        .material-icons-outlined {
+            font-size: 22px;
+            vertical-align: middle;
+        }
+
+        .page-header {
+            margin-top: 1.2rem;
+            margin-bottom: 1.6rem;
+        }
+
+        .page-title {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 0.2rem;
+        }
+
+        .page-subtitle {
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .section-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin: 1.8rem 0 0.8rem;
+        }
+
+        .section-subtitle {
+            color: var(--muted);
+            margin-bottom: 0.6rem;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem 1.1rem;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+
+        .kpi-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .kpi-card.decision-card {
+            border: 1px solid rgba(47, 111, 228, 0.4);
+            background: linear-gradient(180deg, #ffffff 0%, #f1f6ff 100%);
+            box-shadow: 0 10px 20px rgba(47, 111, 228, 0.15);
+        }
+
+        .kpi-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--muted);
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .kpi-icon {
+            color: var(--accent);
+            background: var(--accent-soft);
+            border-radius: 10px;
+            padding: 0.25rem;
+            font-size: 18px;
+        }
+
+        .kpi-value {
+            font-size: 1.45rem;
+            font-weight: 700;
+            margin-top: 0.4rem;
+        }
+
+        .kpi-subtext {
+            color: var(--muted);
+            font-size: 0.8rem;
+            margin-top: 0.35rem;
+        }
+
+        .status-positive {
+            color: var(--positive);
+        }
+
+        .status-negative {
+            color: var(--negative);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            background: #f3f4f6;
+            color: var(--muted);
+        }
+
+        .badge.green {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .badge.red {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .badge.yellow {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .strategy-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1rem;
+        }
+
+        .strategy-title {
+            font-weight: 700;
+            margin-bottom: 0.35rem;
+        }
+
+        .strategy-body {
+            color: var(--text);
+            font-size: 0.92rem;
+            line-height: 1.4;
+        }
+
+        .strategy-metrics {
+            margin-top: 0.65rem;
+            color: var(--muted);
+            font-size: 0.8rem;
+        }
+
+        .insight-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            background: #eef2ff;
+            color: #1e3a8a;
+        }
+
+        .summary-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .action-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.3rem 0.7rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .action-tag.scale {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .action-tag.optimize {
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+
+        .action-tag.reevaluate {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
         .metric-card {
-            border: 1px solid #d9e2ec;
+            border: 1px solid var(--border);
             border-radius: 12px;
             padding: 14px 16px;
-            background: linear-gradient(180deg, #ffffff 0%, #f6f9fc 100%);
+            background: var(--card);
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
             min-height: 110px;
             margin-bottom: 10px;
         }
         .metric-card-title {
-            color: #486581;
+            color: var(--muted);
             font-size: 0.85rem;
             margin-bottom: 6px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
         }
         .metric-card-value {
-            color: #102a43;
+            color: var(--text);
             font-size: 1.5rem;
             font-weight: 700;
             line-height: 1.2;
         }
         .metric-card-subtitle {
-            color: #627d98;
+            color: var(--muted);
             font-size: 0.8rem;
             margin-top: 6px;
+        }
+
+        .top-nav [data-testid="stRadio"] > label {
+            display: none;
+        }
+
+        .top-nav [data-testid="stRadio"] div[role="radiogroup"] {
+            display: flex;
+            justify-content: center;
+            gap: 0.35rem;
+            background: #f1f5f9;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 0.25rem 0.35rem;
+        }
+
+        .top-nav [data-testid="stRadio"] div[role="radiogroup"] label {
+            margin: 0;
+        }
+
+        .top-nav [data-testid="stRadio"] div[role="radiogroup"] label div {
+            padding: 0.35rem 0.9rem;
+            border-radius: 999px;
+            font-weight: 600;
+            color: var(--muted);
+            border: 1px solid transparent;
+        }
+
+        .top-nav [data-testid="stRadio"] div[role="radiogroup"] label input {
+            display: none;
+        }
+
+        .top-nav [data-testid="stRadio"] div[role="radiogroup"] label input:checked + div {
+            background: var(--accent-soft);
+            color: #1e3a8a;
+            border-color: #bfdbfe;
+        }
+
+        .stButton > button,
+        .stFormSubmitButton > button {
+            background: var(--accent);
+            color: #ffffff;
+            border: 1px solid #1d4ed8;
+            border-radius: 10px;
+            padding: 0.55rem 1.1rem;
+            font-weight: 600;
+            box-shadow: 0 8px 16px rgba(47, 111, 228, 0.2);
+        }
+
+        .stButton > button:hover,
+        .stFormSubmitButton > button:hover {
+            background: #1d4ed8;
+            border-color: #1e40af;
+        }
+
+        .stButton > button:disabled,
+        .stFormSubmitButton > button:disabled {
+            background: #cbd5f5;
+            border-color: #cbd5f5;
+            color: #f8fafc;
+            box-shadow: none;
+        }
+
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] span,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stMarkdownContainer"] strong,
+        [data-testid="stMarkdownContainer"] em,
+        [data-testid="stWidgetLabel"] > div,
+        [data-testid="stWidgetLabel"] span,
+        label {
+            color: var(--text);
+        }
+
+        .stTextInput input,
+        .stNumberInput input,
+        .stTextArea textarea,
+        [data-baseweb="select"] > div,
+        [data-baseweb="select"] span {
+            color: var(--text);
+            background-color: #ffffff;
+        }
+
+        [data-testid="stDataFrame"] *,
+        [data-testid="stTable"] * {
+            color: var(--text);
+        }
+
+        [data-testid="stTabs"] button {
+            color: #1f2937;
+        }
+
+        [data-testid="stTabs"] button[aria-selected="true"] {
+            color: #1e3a8a;
+        }
+
+        div[data-testid="stVegaLiteChart"] > div {
+            background: var(--card);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 0.75rem;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        }
+
+        div[data-testid="stDataFrame"] > div {
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        @keyframes fadeUp {
+            0% { opacity: 0; transform: translateY(8px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-up {
+            animation: fadeUp 0.6s ease both;
         }
         </style>
         """,
@@ -409,11 +780,14 @@ def apply_dashboard_styles() -> None:
     )
 
 
-def render_metric_card(title: str, value: str, subtitle: str = "") -> None:
+def render_metric_card(title: str, value: str, subtitle: str = "", icon: str | None = None) -> None:
+    icon_html = (
+        f"<span class=\"material-icons-outlined\">{icon}</span>" if icon else ""
+    )
     st.markdown(
         f"""
         <div class="metric-card">
-            <div class="metric-card-title">{title}</div>
+            <div class="metric-card-title">{icon_html}{title}</div>
             <div class="metric-card-value">{value}</div>
             <div class="metric-card-subtitle">{subtitle}</div>
         </div>
@@ -448,6 +822,538 @@ def assess_risk_level(std_dev: float, baseline: float) -> Tuple[str, float]:
     return "High", ratio
 
 
+def render_top_navbar() -> str:
+    if "active_page" not in st.session_state or st.session_state["active_page"] not in NAV_ITEMS:
+        st.session_state["active_page"] = NAV_ITEMS[0]
+
+    st.markdown("<div class=\"top-nav fade-up\">", unsafe_allow_html=True)
+    nav_cols = st.columns([1.4, 3.2, 0.6])
+    with nav_cols[0]:
+        st.markdown("<div class=\"nav-logo\">RAMDA Decision Intelligence</div>", unsafe_allow_html=True)
+    with nav_cols[1]:
+        active_page = st.radio(
+            "Navigation",
+            NAV_ITEMS,
+            index=NAV_ITEMS.index(st.session_state["active_page"]),
+            horizontal=True,
+            key="active_page",
+            label_visibility="collapsed",
+        )
+    with nav_cols[2]:
+        st.markdown(
+            "<div class=\"nav-profile\"><span class=\"material-icons-outlined\">account_circle</span></div>",
+            unsafe_allow_html=True,
+        )
+    st.markdown("</div>", unsafe_allow_html=True)
+    return active_page
+
+
+def init_scenario_state(
+    reference_df: pd.DataFrame,
+    city_options: List[str],
+    cuisine_options: List[str],
+) -> None:
+    capacity_default = int(reference_df["Capacity"].median())
+    spend_default = float(reference_df["Avg_Spend"].median())
+    footfall_default = int(round(float(reference_df["Footfall_per_Day"].median())))
+    state_defaults = {
+        "seating_capacity": capacity_default,
+        "average_meal_price": spend_default,
+        "expected_footfall": footfall_default,
+        "competition": "Medium",
+        "city": city_options[0] if city_options else "",
+        "cuisine": cuisine_options[0] if cuisine_options else "",
+        "investment": 1_000_000.0,
+    }
+    for key, value in state_defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
+    if city_options and st.session_state["city"] not in city_options:
+        st.session_state["city"] = city_options[0]
+    if cuisine_options and st.session_state["cuisine"] not in cuisine_options:
+        st.session_state["cuisine"] = cuisine_options[0]
+
+
+def build_scenario_from_state() -> Dict[str, float | int | str]:
+    return {
+        "seating_capacity": int(st.session_state["seating_capacity"]),
+        "average_meal_price": float(st.session_state["average_meal_price"]),
+        "expected_footfall": int(st.session_state["expected_footfall"]),
+        "competition": str(st.session_state["competition"]),
+        "city": str(st.session_state["city"]),
+        "cuisine": str(st.session_state["cuisine"]),
+        "investment": float(st.session_state["investment"]),
+    }
+
+
+def render_scenario_form(
+    reference_df: pd.DataFrame,
+    city_options: List[str],
+    cuisine_options: List[str],
+) -> None:
+    capacity_min = int(reference_df["Capacity"].min())
+    capacity_max = int(reference_df["Capacity"].max())
+    spend_min = float(reference_df["Avg_Spend"].min())
+    spend_max = float(reference_df["Avg_Spend"].max())
+    footfall_min = int(reference_df["Footfall_per_Day"].min())
+    footfall_max = int(reference_df["Footfall_per_Day"].max())
+
+    with st.form("scenario_form"):
+        st.markdown("<div class=\"section-title\">Input Panel</div>", unsafe_allow_html=True)
+        row_one = st.columns(3)
+        with row_one[0]:
+            st.number_input(
+                "Capacity",
+                min_value=capacity_min,
+                max_value=capacity_max,
+                step=1,
+                key="seating_capacity",
+            )
+        with row_one[1]:
+            st.number_input(
+                "Average Spend",
+                min_value=spend_min,
+                max_value=spend_max,
+                step=5.0,
+                key="average_meal_price",
+            )
+        with row_one[2]:
+            st.number_input(
+                "Footfall",
+                min_value=footfall_min,
+                max_value=footfall_max,
+                step=5,
+                key="expected_footfall",
+            )
+
+        row_two = st.columns(3)
+        with row_two[0]:
+            st.selectbox(
+                "Competition",
+                options=["Low", "Medium", "High"],
+                index=["Low", "Medium", "High"].index(st.session_state["competition"]),
+                key="competition",
+            )
+        with row_two[1]:
+            st.selectbox(
+                "Location",
+                options=city_options,
+                index=city_options.index(st.session_state["city"]) if city_options else 0,
+                key="city",
+            )
+        with row_two[2]:
+            st.selectbox(
+                "Cuisine",
+                options=cuisine_options,
+                index=cuisine_options.index(st.session_state["cuisine"]) if cuisine_options else 0,
+                key="cuisine",
+            )
+
+        with st.expander("Financial Assumptions", expanded=False):
+            st.number_input(
+                "Investment (₹)",
+                min_value=100000.0,
+                step=50000.0,
+                key="investment",
+            )
+
+        submitted = st.form_submit_button("Run Analysis")
+    if submitted:
+        st.success("Analysis refreshed with the latest inputs.")
+
+
+def render_kpi_grid(cards: List[Dict[str, str]]) -> None:
+    card_html = "".join(
+        [
+            (
+                f"<div class=\"card kpi-card {card.get('card_class', '')} fade-up\">"
+                f"<div class=\"kpi-header\">"
+                f"<span class=\"material-icons-outlined kpi-icon\">{card['icon']}</span>"
+                f"<span>{card['label']}</span>"
+                f"</div>"
+                f"<div class=\"kpi-value {card.get('value_class', '')}\">{card['value']}</div>"
+                f"<div class=\"kpi-subtext\">{card['subtext']}</div>"
+                f"</div>"
+            )
+            for card in cards
+        ]
+    )
+    st.markdown(f"<div class=\"kpi-grid\">{card_html}</div>", unsafe_allow_html=True)
+
+
+def render_strategy_cards(strategy_result: Dict[str, str], metrics_line: str) -> None:
+    strategies = [
+        ("Pricing Strategy", "pricing_strategy"),
+        ("Branding Strategy", "branding_strategy"),
+        ("Promotional Strategy", "promotional_strategy"),
+        ("Differentiation Strategy", "differentiation_strategy"),
+        ("Expansion Strategy", "expansion_strategy"),
+    ]
+    card_html = "".join(
+        [
+            (
+                "<div class=\"card fade-up\">"
+                f"<div class=\"strategy-title\">{title}</div>"
+                f"<div class=\"strategy-body\">{strategy_result[key]}</div>"
+                f"<div class=\"strategy-metrics\">{metrics_line}</div>"
+                "</div>"
+            )
+            for title, key in strategies
+        ]
+    )
+    st.markdown(f"<div class=\"strategy-grid\">{card_html}</div>", unsafe_allow_html=True)
+
+
+def render_executive_dashboard(
+    *,
+    scenario: Dict[str, float | int | str],
+    reference_df: pd.DataFrame,
+    city_options: List[str],
+    cuisine_options: List[str],
+    predicted_revenue_in_inr: float,
+    expected_profit: float,
+    total_cost: float,
+    roi_value: float,
+    success_probability: float,
+    profit_probability: float,
+    risk_result: Dict[str, float | str],
+    decision_score: float,
+    ramda_result: Dict[str, float | str],
+    strategy_result: Dict[str, str],
+) -> None:
+    decision_label = str(ramda_result["decision"])
+    decision_class = "status-positive" if decision_label == "INVEST" else "status-negative"
+    risk_score = float(risk_result["risk_score"])
+    risk_level = str(risk_result["risk_level"])
+
+    st.markdown(
+        """
+        <div class="page-header fade-up">
+            <div class="page-title">AI-Driven Entrepreneurial Decision Support</div>
+            <div class="page-subtitle">Business-grade insights from prediction, simulation, and RAMDA scoring.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    render_scenario_form(reference_df, city_options, cuisine_options)
+
+    summary_cards = [
+        {
+            "icon": "trending_up",
+            "label": "Predicted Revenue",
+            "value": f"₹{predicted_revenue_in_inr:,.0f}",
+            "subtext": "Based on simulation",
+        },
+        {
+            "icon": "savings",
+            "label": "Expected Profit",
+            "value": f"₹{expected_profit:,.0f}",
+            "subtext": "Mean monthly profit",
+        },
+        {
+            "icon": "percent",
+            "label": "ROI",
+            "value": f"{roi_value:.2f}%",
+            "subtext": "Return on investment",
+        },
+        {
+            "icon": "shield",
+            "label": "Risk Score",
+            "value": f"{risk_score:.2f}",
+            "subtext": risk_level,
+        },
+        {
+            "icon": "gavel",
+            "label": "Final Decision",
+            "value": decision_label,
+            "subtext": f"RAMDA {float(ramda_result['ramda_score']):.2f} · {ramda_result['confidence']}",
+            "value_class": decision_class,
+            "card_class": "decision-card",
+        },
+    ]
+    render_kpi_grid(summary_cards)
+
+    st.markdown("<div class=\"section-title\">Visual Analytics</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class=\"section-subtitle\">Revenue and risk trends with transparent breakdowns.</div>",
+        unsafe_allow_html=True,
+    )
+
+    months = np.arange(1, 13)
+    revenue_series = predicted_revenue_in_inr * (1 + 0.018 * (months - 1))
+    cost_series = total_cost * (1 + 0.012 * (months - 1))
+    trend_df = pd.DataFrame(
+        {
+            "Month": months,
+            "Revenue": revenue_series,
+            "Cost": cost_series,
+        }
+    )
+    trend_long = trend_df.melt("Month", var_name="Metric", value_name="Amount")
+
+    revenue_chart = (
+        alt.Chart(trend_long)
+        .mark_line(point=True)
+        .encode(
+            x=alt.X("Month:O", title="Month"),
+            y=alt.Y("Amount:Q", title="Amount (₹)", axis=alt.Axis(format="~s")),
+            color=alt.Color("Metric:N", scale=alt.Scale(range=["#2f6fe4", "#f59e0b"])),
+            tooltip=["Month", "Metric", alt.Tooltip("Amount:Q", format=",.0f")],
+        )
+        .properties(height=260)
+    )
+
+    risk_df = pd.DataFrame(
+        {
+            "Category": ["Financial", "Market", "Operational"],
+            "Score": [
+                float(risk_result["financial_risk"]),
+                float(risk_result["market_risk"]),
+                float(risk_result["operational_risk"]),
+            ],
+        }
+    )
+    risk_chart = (
+        alt.Chart(risk_df)
+        .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+        .encode(
+            x=alt.X("Category:N", title=""),
+            y=alt.Y("Score:Q", title="Risk Score", scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color("Category:N", scale=alt.Scale(range=["#ef4444", "#f59e0b", "#3b82f6"])),
+            tooltip=["Category", alt.Tooltip("Score:Q", format=".2f")],
+        )
+        .properties(height=260)
+    )
+
+    chart_cols = st.columns([2, 1])
+    with chart_cols[0]:
+        st.altair_chart(revenue_chart, use_container_width=True)
+    with chart_cols[1]:
+        st.altair_chart(risk_chart, use_container_width=True)
+
+    st.markdown("<div class=\"section-title\">Decision & Risk Panel</div>", unsafe_allow_html=True)
+    panel_cols = st.columns(3)
+    with panel_cols[0]:
+        st.markdown(
+            f"""
+            <div class="card fade-up">
+                <div class="strategy-title">Decision Score</div>
+                <div class="kpi-value">{decision_score:.2f}</div>
+                <div class="badge {'green' if decision_score >= 0.7 else 'yellow' if decision_score >= 0.5 else 'red'}">
+                    {decision_label}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with panel_cols[1]:
+        risk_badge = "green" if risk_score <= 0.4 else "yellow" if risk_score <= 0.65 else "red"
+        st.markdown(
+            f"""
+            <div class="card fade-up">
+                <div class="strategy-title">Risk Level</div>
+                <div class="kpi-value">{risk_level}</div>
+                <div class="badge {risk_badge}">{risk_score:.2f} score</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with panel_cols[2]:
+        st.markdown(
+            f"""
+            <div class="card fade-up">
+                <div class="strategy-title">Success Probability</div>
+                <div class="kpi-value">{success_probability * 100:.1f}%</div>
+                <div class="badge yellow">Simulation-based</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<div class=\"section-subtitle\">Risk and profit confidence</div>", unsafe_allow_html=True)
+    progress_cols = st.columns(2)
+    with progress_cols[0]:
+        st.markdown("Risk Score")
+        st.progress(min(max(risk_score, 0.0), 1.0))
+    with progress_cols[1]:
+        st.markdown("Profit Probability")
+        st.progress(min(max(profit_probability, 0.0), 1.0))
+
+    st.markdown("<div class=\"section-title\">Strategy Recommendations</div>", unsafe_allow_html=True)
+    metrics_line = (
+        f"ROI {roi_value:.1f}% · Risk {risk_score:.2f} · Success {success_probability:.2f}"
+    )
+    render_strategy_cards(strategy_result, metrics_line)
+
+    st.markdown("<div class=\"section-title\">Operational Insights</div>", unsafe_allow_html=True)
+    utilization = float(scenario["expected_footfall"]) / max(float(scenario["seating_capacity"]), 1.0)
+    if utilization < 0.5:
+        utilization_label = "Low Utilization"
+        utilization_text = "Boost demand with localized campaigns and tactical promotions."
+        utilization_badge = "yellow"
+    elif utilization > 0.85:
+        utilization_label = "High Utilization"
+        utilization_text = "Consider capacity expansion or process optimization."
+        utilization_badge = "green"
+    else:
+        utilization_label = "Balanced Utilization"
+        utilization_text = "Maintain operational tempo and protect service quality."
+        utilization_badge = "green"
+
+    st.markdown(
+        f"""
+        <div class="card fade-up">
+            <div class="strategy-title">{utilization_label}</div>
+            <div class="section-subtitle">{utilization_text}</div>
+            <div class="badge {utilization_badge}">Utilization {utilization:.2f}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("<div class=\"section-title\">Formulas & Model Transparency</div>", unsafe_allow_html=True)
+    with st.expander("View formulas used in the decision pipeline", expanded=False):
+        st.markdown(
+            """
+            ROI = (Expected Profit / Total Cost) × 100  
+            Risk Score = Weighted(Financial + Market + Operational Risk)  
+            Profit Probability = Successful Simulations / Total Simulations  
+            RAMDA Score = (Profit_norm × Success × Decision) / (1 + λ × Variance_norm)
+            """
+        )
+
+    st.markdown("<div class=\"section-title\">Strategic Summary</div>", unsafe_allow_html=True)
+    action_priority = strategy_result["action_priority"]
+    if "Scale" in action_priority or "Expansion" in action_priority:
+        tag_class = "scale"
+    elif "Re-evaluate" in action_priority:
+        tag_class = "reevaluate"
+    else:
+        tag_class = "optimize"
+
+    st.markdown(
+        f"""
+        <div class="card summary-card fade-up">
+            <div class="strategy-title">Strategic Summary</div>
+            <div class="strategy-body">{strategy_result['strategic_summary']}</div>
+            <div class="action-tag {tag_class}">Action Priority: {action_priority}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_analytics_page(
+    *,
+    user_inputs_df: pd.DataFrame,
+    predicted_revenue: float,
+    success_probability: float,
+    predicted_revenue_in_inr: float,
+    investment: float,
+    competition: str,
+    capacity: int,
+    footfall: int,
+    avg_spend: float,
+    revenue_artifact: Dict,
+    success_artifact: Dict,
+) -> None:
+    st.markdown(
+        """
+        <div class="page-header fade-up">
+            <div class="page-title">Analytics Workspace</div>
+            <div class="page-subtitle">Full working of each agent in the decision pipeline.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    tabs = st.tabs(
+        [
+            "Prediction Agent",
+            "Simulation Agent",
+            "Financial Agent",
+            "Decision Agent",
+            "Risk Agent",
+            "Strategy Agent",
+            "RAMDA Agent",
+        ]
+    )
+    with tabs[0]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_prediction_section(
+            user_inputs_df,
+            predicted_revenue,
+            success_probability,
+            predicted_revenue_in_inr,
+            competition=competition,
+            revenue_artifact=revenue_artifact,
+            success_artifact=success_artifact,
+        )
+    with tabs[1]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_simulation_detail_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+        )
+    with tabs[2]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_financial_analysis_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            investment=investment,
+            competition=competition,
+        )
+    with tabs[3]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_decision_analysis_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=competition,
+            investment=investment,
+            capacity=capacity,
+            footfall=footfall,
+        )
+    with tabs[4]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_risk_analysis_section(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            investment=investment,
+            competition=competition,
+            capacity=capacity,
+            footfall=footfall,
+        )
+    with tabs[5]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_strategy_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=competition,
+            avg_spend=avg_spend,
+            investment=investment,
+            capacity=capacity,
+            footfall=footfall,
+        )
+    with tabs[6]:
+        st.subheader("Input Data Used")
+        st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+        render_ramda_analysis_section(
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            success_probability=success_probability,
+            competition=competition,
+            investment=investment,
+            capacity=capacity,
+            footfall=footfall,
+        )
+
+
 def compute_model_metrics(revenue_artifact: Dict, success_artifact: Dict) -> Tuple[Dict, Dict]:
     regression_metrics: Dict[str, float] = {}
     classification_metrics: Dict[str, float] = {}
@@ -473,6 +1379,8 @@ def render_prediction_section(
     success_probability: float,
     predicted_revenue_in_inr: float,
     competition: str,
+    revenue_artifact: Dict,
+    success_artifact: Dict,
 ) -> None:
     st.title("Prediction Agent: Revenue and Success Forecast")
     st.caption(
@@ -481,6 +1389,10 @@ def render_prediction_section(
 
     st.subheader("User Inputs")
     st.dataframe(user_inputs_df, hide_index=True, width="stretch")
+
+    st.subheader("Formulas Used")
+    st.latex(r"Revenue_{pred} = f_{regression}(X)")
+    st.latex(r"P_{success} = f_{classification}(X)")
 
     result_col1, result_col2 = st.columns(2)
     with result_col1:
@@ -515,6 +1427,82 @@ def render_prediction_section(
             ]
         )
     )
+
+    st.subheader("Random Forest Tree Viewer")
+    st.caption("Select a tree to inspect its structure and node count.")
+
+    model_choice = st.radio(
+        "Select model",
+        options=["Regression", "Classification"],
+        horizontal=True,
+        key="prediction_tree_model",
+    )
+
+    if model_choice == "Regression":
+        selected_artifact = revenue_artifact
+        class_names = None
+    else:
+        selected_artifact = success_artifact
+        class_names = ["Failure", "Success"]
+
+    selected_model = selected_artifact["model"]
+    feature_names = list(selected_artifact.get("feature_names", []))
+    if not feature_names:
+        inferred_count = int(getattr(selected_model, "n_features_in_", 0))
+        feature_names = [f"Feature {idx + 1}" for idx in range(inferred_count)]
+
+    tree_count = len(getattr(selected_model, "estimators_", []))
+    if tree_count == 0:
+        st.info("Selected model does not expose individual trees for visualization.")
+    else:
+        tree_number = st.slider(
+            "Tree number",
+            min_value=1,
+            max_value=tree_count,
+            value=1,
+            key="prediction_tree_number",
+        )
+        preview_depth = st.slider(
+            "Preview depth",
+            min_value=1,
+            max_value=8,
+            value=4,
+            key="prediction_tree_depth",
+        )
+
+        selected_tree = selected_model.estimators_[tree_number - 1]
+        node_count = int(selected_tree.tree_.node_count)
+        leaf_count = int(selected_tree.tree_.n_leaves)
+        max_depth = int(selected_tree.tree_.max_depth)
+
+        stat_cols = st.columns(3)
+        with stat_cols[0]:
+            render_metric_card("Total Nodes", str(node_count))
+        with stat_cols[1]:
+            render_metric_card("Leaves", str(leaf_count))
+        with stat_cols[2]:
+            render_metric_card("Max Depth", str(max_depth))
+
+        st.caption("Node count includes the root node and all internal/leaf nodes.")
+
+        figure, axis = plt.subplots(figsize=(16, 8))
+        plot_tree(
+            selected_tree,
+            feature_names=feature_names,
+            class_names=class_names,
+            filled=True,
+            rounded=True,
+            max_depth=preview_depth,
+            impurity=False,
+            fontsize=7,
+            ax=axis,
+        )
+        axis.set_title(f"{model_choice} Tree {tree_number} (depth preview: {preview_depth})")
+        st.pyplot(figure, width="stretch")
+        plt.close(figure)
+
+        rules_text = export_text(selected_tree, feature_names=feature_names, max_depth=8)
+        st.code(rules_text, language="text")
 
 
 def render_simulation_detail_section(
@@ -1386,6 +2374,9 @@ def render_strategy_section(
         footfall=footfall,
     )
 
+    st.subheader("Formulas Used")
+    st.latex(r"Strategy = g(ROI, Risk, Success, Competition, Decision)")
+
     st.markdown("These recommendations are derived from previous agents in the RAMDA pipeline.")
 
     st.subheader("Strategy Confidence")
@@ -1399,18 +2390,23 @@ def render_strategy_section(
 
     st.subheader("Pricing Strategy")
     st.write(strategy["pricing_strategy"])
+    st.caption(f"Reason: {strategy['pricing_reason']}")
 
     st.subheader("Branding Strategy")
     st.write(strategy["branding_strategy"])
+    st.caption(f"Reason: {strategy['branding_reason']}")
 
     st.subheader("Promotional Strategy")
     st.write(strategy["promotional_strategy"])
+    st.caption(f"Reason: {strategy['promotional_reason']}")
 
     st.subheader("Differentiation Strategy")
     st.write(strategy["differentiation_strategy"])
+    st.caption(f"Reason: {strategy['differentiation_reason']}")
 
     st.subheader("Expansion Strategy")
     st.write(strategy["expansion_strategy"])
+    st.caption(f"Reason: {strategy['expansion_reason']}")
 
     st.subheader("Operational Insight")
     st.write(strategy["operational_insight"])
@@ -1716,6 +2712,9 @@ def render_dashboard_section(
 
         selected_model = selected_artifact["model"]
         feature_names = list(selected_artifact.get("feature_names", []))
+        if not feature_names:
+            inferred_count = int(getattr(selected_model, "n_features_in_", 0))
+            feature_names = [f"Feature {idx + 1}" for idx in range(inferred_count)]
         tree_count = len(getattr(selected_model, "estimators_", []))
 
         if tree_count == 0:
@@ -1726,6 +2725,18 @@ def render_dashboard_section(
         preview_depth = st.slider("Preview depth", min_value=1, max_value=8, value=4)
 
         selected_tree = selected_model.estimators_[tree_number - 1]
+        node_count = int(selected_tree.tree_.node_count)
+        leaf_count = int(selected_tree.tree_.n_leaves)
+        max_depth = int(selected_tree.tree_.max_depth)
+
+        stat_cols = st.columns(3)
+        with stat_cols[0]:
+            render_metric_card("Total Nodes", str(node_count))
+        with stat_cols[1]:
+            render_metric_card("Leaves", str(leaf_count))
+        with stat_cols[2]:
+            render_metric_card("Max Depth", str(max_depth))
+
         figure, axis = plt.subplots(figsize=(16, 8))
         plot_tree(
             selected_tree,
@@ -1803,85 +2814,6 @@ def render_dashboard_section(
             st.dataframe(cls_contribution_df, hide_index=True, width="stretch")
 
 
-def build_sidebar_inputs() -> Tuple[str, Dict[str, float | int | str]]:
-    reference_df = load_reference_data()
-    city_options = load_city_options()
-    cuisine_options = load_cuisine_options()
-
-    capacity_min = int(reference_df["Capacity"].min())
-    capacity_max = int(reference_df["Capacity"].max())
-    capacity_default = int(reference_df["Capacity"].median())
-
-    spend_min = float(reference_df["Avg_Spend"].min())
-    spend_max = float(reference_df["Avg_Spend"].max())
-    spend_default = float(reference_df["Avg_Spend"].median())
-
-    footfall_min = int(reference_df["Footfall_per_Day"].min())
-    footfall_max = int(reference_df["Footfall_per_Day"].max())
-    footfall_default = int(round(float(reference_df["Footfall_per_Day"].median())))
-
-    st.sidebar.title("Navigator")
-    page_selection = st.sidebar.radio(
-        "Select section",
-        options=[
-            "Prediction",
-            "Prediction Agent – Random Forest Dashboard",
-            "Detailed Simulation Analysis",
-            "Financial Analysis",
-            "Risk Analysis",
-            "Decision Analysis",
-            "Investment Decision (RAMDA)",
-            "Strategic Recommendations",
-        ],
-    )
-
-    st.sidebar.markdown("---")
-    st.sidebar.subheader("Input Scenario")
-
-    seating_capacity = st.sidebar.number_input(
-        "Seating Capacity",
-        min_value=capacity_min,
-        max_value=capacity_max,
-        value=capacity_default,
-        step=1,
-    )
-    average_meal_price = st.sidebar.number_input(
-        "Avg Meal Price / Average Spend",
-        min_value=spend_min,
-        max_value=spend_max,
-        value=spend_default,
-        step=5.0,
-    )
-    expected_footfall = st.sidebar.number_input(
-        "Footfall per day",
-        min_value=footfall_min,
-        max_value=footfall_max,
-        value=footfall_default,
-        step=5,
-    )
-    competition = st.sidebar.selectbox("Competition", options=["Low", "Medium", "High"], index=1)
-    city = st.sidebar.selectbox("Actual Location / City", options=city_options)
-    cuisine = st.sidebar.selectbox("Cuisine Type", options=cuisine_options)
-    investment = st.sidebar.number_input(
-        "Investment (₹)",
-        min_value=100000.0,
-        value=1000000.0,
-        step=50000.0,
-    )
-
-    scenario = {
-        "seating_capacity": int(seating_capacity),
-        "average_meal_price": float(average_meal_price),
-        "expected_footfall": int(expected_footfall),
-        "competition": str(competition),
-        "city": city,
-        "cuisine": cuisine,
-        "investment": float(investment),
-    }
-
-    return page_selection, scenario
-
-
 def main() -> None:
     st.set_page_config(
         page_title="Entrepreneurship Prediction Agent",
@@ -1889,6 +2821,7 @@ def main() -> None:
         layout="wide",
     )
     apply_dashboard_styles()
+    active_page = render_top_navbar()
 
     if not REVENUE_MODEL_PATH.exists() or not SUCCESS_MODEL_PATH.exists():
         st.error(
@@ -1896,7 +2829,11 @@ def main() -> None:
         )
         return
 
-    page_selection, scenario = build_sidebar_inputs()
+    reference_df = load_reference_data()
+    city_options = load_city_options()
+    cuisine_options = load_cuisine_options()
+    init_scenario_state(reference_df, city_options, cuisine_options)
+    scenario = build_scenario_from_state()
 
     input_df, user_inputs_df, mapped_category = build_input_row(
         seating_capacity=scenario["seating_capacity"],
@@ -1968,99 +2905,97 @@ def main() -> None:
     )
     predicted_revenue_in_inr = predicted_revenue * 100000.0
 
-    if page_selection == "Prediction":
-        render_prediction_section(
-            user_inputs_df,
-            predicted_revenue,
-            success_probability,
-            predicted_revenue_in_inr,
-            competition=str(scenario["competition"]),
-        )
-        return
+    simulator = MonteCarloSimulator(random_state=42)
+    sim_result = simulator.simulate(
+        predicted_revenue_in_inr,
+        competition=str(scenario["competition"]),
+    )
+    expected_profit = float(sim_result["expected_profit"])
+    variance = float(sim_result["variance"])
+    std_dev = float(sim_result["std_dev"])
+    profit_probability = float(sim_result["profit_probability"])
 
-    if page_selection == "Detailed Simulation Analysis":
-        render_simulation_detail_section(
-            user_inputs_df=user_inputs_df,
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            success_probability=success_probability,
-        )
-        return
+    financial_agent = FinancialAgent()
+    financial_result = financial_agent.evaluate(
+        predicted_revenue=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        investment=float(scenario["investment"]),
+    )
 
-    if page_selection == "Financial Analysis":
-        render_financial_analysis_section(
-            user_inputs_df=user_inputs_df,
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            investment=float(scenario["investment"]),
-            competition=str(scenario["competition"]),
-        )
-        return
+    risk_agent = RiskAgent()
+    risk_result = risk_agent.assess(
+        std_dev=std_dev,
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        competition=str(scenario["competition"]),
+        capacity=int(scenario["seating_capacity"]),
+        footfall=int(scenario["expected_footfall"]),
+    )
 
-    if page_selection == "Risk Analysis":
-        render_risk_analysis_section(
-            user_inputs_df=user_inputs_df,
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            investment=float(scenario["investment"]),
-            competition=str(scenario["competition"]),
-            capacity=int(scenario["seating_capacity"]),
-            footfall=int(scenario["expected_footfall"]),
-        )
-        return
-
-    if page_selection == "Decision Analysis":
-        render_decision_analysis_section(
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            success_probability=success_probability,
-            competition=str(scenario["competition"]),
-            investment=float(scenario["investment"]),
-            capacity=int(scenario["seating_capacity"]),
-            footfall=int(scenario["expected_footfall"]),
-        )
-        return
-
-    if page_selection == "Investment Decision (RAMDA)":
-        render_ramda_analysis_section(
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            success_probability=success_probability,
-            competition=str(scenario["competition"]),
-            investment=float(scenario["investment"]),
-            capacity=int(scenario["seating_capacity"]),
-            footfall=int(scenario["expected_footfall"]),
-        )
-        return
-
-    if page_selection == "Strategic Recommendations":
-        render_strategy_section(
-            predicted_revenue_in_inr=predicted_revenue_in_inr,
-            success_probability=success_probability,
-            competition=str(scenario["competition"]),
-            avg_spend=float(scenario["average_meal_price"]),
-            investment=float(scenario["investment"]),
-            capacity=int(scenario["seating_capacity"]),
-            footfall=int(scenario["expected_footfall"]),
-        )
-        return
-
-    render_dashboard_section(
-        input_df=input_df,
-        user_inputs_df=user_inputs_df,
-        city=str(scenario["city"]),
-        revenue_artifact=revenue_artifact,
-        success_artifact=success_artifact,
-        predicted_revenue=predicted_revenue,
+    decision_agent = DecisionAgent()
+    decision_result = decision_agent.evaluate(
+        expected_profit=expected_profit,
         success_probability=success_probability,
-        raw_predicted_revenue=raw_predicted_revenue,
-        raw_success_vote_probability=raw_success_vote_probability,
-        model_success_probability=model_success_probability,
-        vote_summary=vote_summary,
-        sensitivity_df=sensitivity_df,
-        success_order_matches=success_order_matches,
-        revenue_order_matches=revenue_order_matches,
-        success_training_feature_order=success_training_feature_order,
-        success_inference_feature_order=success_inference_feature_order,
-        regression_training_feature_order=regression_training_feature_order,
-        regression_inference_feature_order=regression_inference_feature_order,
-        regression_features=revenue_features,
-        classification_features=success_features,
+        competition=str(scenario["competition"]),
+        risk_score=float(risk_result["risk_score"]),
+        max_profit=max(expected_profit, 1.0),
+    )
+
+    ramda_agent = RAMDAAgent()
+    ramda_result = ramda_agent.evaluate(
+        expected_profit=expected_profit,
+        success_probability=success_probability,
+        decision_score=float(decision_result["decision_score"]),
+        variance=variance,
+        risk_score=float(risk_result["risk_score"]),
+        roi=float(financial_result["roi"]),
+    )
+
+    strategy_agent = StrategyAgent()
+    strategy_result = strategy_agent.generate_strategy(
+        expected_profit=expected_profit,
+        roi=float(financial_result["roi"]),
+        risk_level=str(risk_result["risk_level"]),
+        risk_score=float(risk_result["risk_score"]),
+        final_decision=str(ramda_result["decision"]),
+        competition=str(scenario["competition"]),
+        avg_spend=float(scenario["average_meal_price"]),
+        success_probability=success_probability,
+        capacity=int(scenario["seating_capacity"]),
+        footfall=int(scenario["expected_footfall"]),
+    )
+
+    if active_page == "Analytics":
+        render_analytics_page(
+            user_inputs_df=user_inputs_df,
+            predicted_revenue=predicted_revenue,
+            success_probability=success_probability,
+            predicted_revenue_in_inr=predicted_revenue_in_inr,
+            investment=float(scenario["investment"]),
+            competition=str(scenario["competition"]),
+            capacity=int(scenario["seating_capacity"]),
+            footfall=int(scenario["expected_footfall"]),
+            avg_spend=float(scenario["average_meal_price"]),
+            revenue_artifact=revenue_artifact,
+            success_artifact=success_artifact,
+        )
+        return
+
+    render_executive_dashboard(
+        scenario=scenario,
+        reference_df=reference_df,
+        city_options=city_options,
+        cuisine_options=cuisine_options,
+        predicted_revenue_in_inr=predicted_revenue_in_inr,
+        expected_profit=expected_profit,
+        total_cost=float(financial_result["total_cost"]),
+        roi_value=float(financial_result["roi"]),
+        success_probability=success_probability,
+        profit_probability=profit_probability,
+        risk_result=risk_result,
+        decision_score=float(decision_result["decision_score"]),
+        ramda_result=ramda_result,
+        strategy_result=strategy_result,
     )
 
 
