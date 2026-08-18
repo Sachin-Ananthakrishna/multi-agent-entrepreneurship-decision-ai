@@ -2641,6 +2641,121 @@ def render_dashboard_section(
             st.dataframe(cls_contribution_df, hide_index=True, width="stretch")
 
 
+def render_explainability_page(
+    *,
+    scenario: Dict[str, float | int | str],
+    prediction_result: Dict[str, object],
+) -> None:
+    """Render the Explainability dashboard page.
+
+    Displays SHAP-based explanations for the revenue and success predictions
+    using tables and text only (no plots in Phase 1).
+
+    Args:
+        scenario: The current business scenario dict.
+        prediction_result: The full prediction result dict from
+            ``PredictionAgent.predict()``, which includes the
+            ``"explanation"`` key.
+    """
+    st.markdown(
+        """
+        <div class="page-header fade-up">
+            <div class="page-title">Explainability — SHAP Local Explanations</div>
+            <div class="page-subtitle">Transparent, model-driven explanations for revenue and success predictions.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    explanation = prediction_result.get("explanation", {})
+    if not explanation:
+        st.warning("Explanation data is not available. Ensure the PredictionAgent includes SHAP explanations.")
+        return
+
+    # --- Scenario summary ---
+    st.markdown("<div class=\"section-title\">Scenario</div>", unsafe_allow_html=True)
+    scenario_df = pd.DataFrame(
+        [
+            {
+                "Parameter": "Capacity",
+                "Value": int(scenario["seating_capacity"]),
+            },
+            {
+                "Parameter": "Average Spend (₹)",
+                "Value": float(scenario["average_meal_price"]),
+            },
+            {
+                "Parameter": "Footfall per Day",
+                "Value": int(scenario["expected_footfall"]),
+            },
+            {
+                "Parameter": "Competition",
+                "Value": str(scenario["competition"]),
+            },
+            {
+                "Parameter": "City",
+                "Value": str(scenario["city"]),
+            },
+            {
+                "Parameter": "Cuisine",
+                "Value": str(scenario["cuisine"]),
+            },
+            {
+                "Parameter": "Investment (₹)",
+                "Value": float(scenario["investment"]),
+            },
+        ]
+    )
+    st.dataframe(scenario_df, hide_index=True, width="stretch")
+
+    # --- Revenue Prediction ---
+    revenue_explanation = explanation.get("revenue", {})
+    st.markdown("<div class=\"section-title\">Revenue Prediction</div>", unsafe_allow_html=True)
+    st.markdown(
+        f"**Predicted Revenue:** Rs {revenue_explanation.get('prediction', 0):.4f} lakh / month  "
+        f"(Explainer: {revenue_explanation.get('explainer_type', 'N/A')}, "
+        f"Features: {revenue_explanation.get('feature_count', 0)})"
+    )
+
+    rev_top_features = revenue_explanation.get("top_features", [])
+    if rev_top_features:
+        rev_df = pd.DataFrame(rev_top_features)
+        rev_df["shap_value"] = rev_df["shap_value"].round(6)
+        st.dataframe(rev_df, hide_index=True, width="stretch")
+    else:
+        st.info("No revenue feature contributions available.")
+
+    # --- Success Prediction ---
+    success_explanation = explanation.get("success", {})
+    st.markdown("<div class=\"section-title\">Success Prediction</div>", unsafe_allow_html=True)
+    success_pred = success_explanation.get("prediction", 0)
+    st.markdown(
+        f"**Predicted Success Probability:** {success_pred * 100:.2f}%  "
+        f"(Explainer: {success_explanation.get('explainer_type', 'N/A')}, "
+        f"Features: {success_explanation.get('feature_count', 0)})"
+    )
+
+    success_top_features = success_explanation.get("top_features", [])
+    if success_top_features:
+        success_df = pd.DataFrame(success_top_features)
+        success_df["shap_value"] = success_df["shap_value"].round(6)
+        st.dataframe(success_df, hide_index=True, width="stretch")
+    else:
+        st.info("No success feature contributions available.")
+
+    # --- Natural Language Explanation ---
+    st.markdown("<div class=\"section-title\">Natural Language Explanation</div>", unsafe_allow_html=True)
+    text_explanation = explanation.get("text_explanation", "")
+    if text_explanation:
+        st.markdown(
+            f"<div class=\"card\"><pre style=\"font-family: inherit; white-space: pre-wrap; "
+            f"margin: 0; color: var(--text);\">{text_explanation}</pre></div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.info("No natural language explanation available.")
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Entrepreneurship Prediction Agent",
@@ -2777,6 +2892,13 @@ def main() -> None:
             avg_spend=float(scenario["average_meal_price"]),
             revenue_artifact=revenue_artifact,
             success_artifact=success_artifact,
+        )
+        return
+
+    if active_page == "Explainability":
+        render_explainability_page(
+            scenario=scenario,
+            prediction_result=prediction_result,
         )
         return
 

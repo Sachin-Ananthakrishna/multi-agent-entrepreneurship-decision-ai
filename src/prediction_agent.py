@@ -48,6 +48,20 @@ from src.dashboard_utils import (
 from src.data_preprocessing import add_engineered_features, map_location_to_category
 from src.utils import load_model_artifact
 
+# Module-level cache for the ExplainabilityAgent (lazy-loaded to avoid
+# importing SHAP at module import time).
+_explainability_agent: Optional["ExplainabilityAgent"] = None
+
+
+def _get_explainability_agent() -> "ExplainabilityAgent":
+    """Return a cached ExplainabilityAgent instance (models loaded once)."""
+    global _explainability_agent
+    if _explainability_agent is None:
+        from src.explainability_agent import ExplainabilityAgent
+
+        _explainability_agent = ExplainabilityAgent(load_on_init=True)
+    return _explainability_agent
+
 
 class PredictionAgent:
     """Encapsulate revenue prediction and success classification.
@@ -745,6 +759,15 @@ class PredictionAgent:
         )
         predicted_revenue_in_inr = predicted_revenue * INR_PER_LAKH
 
+        # 6. SHAP-based explanation (independent — does not modify any
+        #    existing prediction values or calculations).
+        explanation = _get_explainability_agent().explain(
+            revenue_features=revenue_features,
+            success_features=success_features,
+            revenue_prediction=raw_predicted_revenue,
+            success_prediction=model_success_probability,
+        )
+
         return {
             "model_input_df": model_input_df,
             "display_df": display_df,
@@ -765,4 +788,5 @@ class PredictionAgent:
             "regression_inference_feature_order": reg_infer_order,
             "success_training_feature_order": cls_train_order,
             "success_inference_feature_order": cls_infer_order,
+            "explanation": explanation,
         }

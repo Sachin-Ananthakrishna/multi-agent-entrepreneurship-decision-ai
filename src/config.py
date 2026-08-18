@@ -205,7 +205,7 @@ SENSITIVITY_SUCCESS_TREND_WEIGHT: float = 0.05
 # Dashboard UI Constants
 # =============================================================================
 
-NAV_ITEMS: List[str] = ["Dashboard", "Analytics"]
+NAV_ITEMS: List[str] = ["Dashboard", "Analytics", "Explainability"]
 
 # INR conversion
 INR_PER_LAKH: float = 100_000.0
